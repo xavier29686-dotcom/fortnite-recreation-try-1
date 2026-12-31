@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HTML5 Canvas Sprite Creator & Animator</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #101626;
+      color: #eef3ff;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .wrap {
+      text-align: center;
+    }
+    canvas {
+      background: #1b2640;
+      border: 2px solid #394f82;
+      border-radius: 12px;
+      image-rendering: pixelated; /* Keeps pixel art crisp when scaled */
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+    }
+    p {
+      color: #9cb0db;
+      font-size: 0.9rem;
+      margin-top: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <canvas id="gameCanvas" width="480" height="280"></canvas>
+    <p>Use <strong>Left / Right Arrow Keys</strong> or <strong>A / D</strong> to move and animate the sprite.</p>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+
+    // 1. Define a simple 10x12 pixel-art character across 2 animation frames
+    // '.' = transparent, 'H' = helmet/hat, 'S' = skin, 'B' = body/suit, 'F' = feet
+    const PALETTE = {
+      H: "#00e5ff",
+      S: "#ffd1a4",
+      B: "#3b66ff",
+      F: "#ff4d6d"
+    };
+
+    const FRAMES = [
+      // Frame 0: Idle / Step A
+      [
+        "...HHHH...",
+        "..HHHHHH..",
+        "..SSSSSS..",
+        "..S.SS.S..",
+        "..SSSSSS..",
+        "...BBBB...",
+        "..BBBBBB..",
+        ".SBBBBBB..",
+        "..BBBBBB..",
+        "...BB.BB..",
+        "..FF...FF.",
+        ".........."
+      ],
+      // Frame 1: Step B
+      [
+        "..........",
+        "...HHHH...",
+        "..HHHHHH..",
+        "..SSSSSS..",
+        "..S.SS.S..",
+        "..SSSSSS..",
+        "...BBBB...",
+        "..BBBBBB..",
+        "..BBBBBBS.",
+        "..BBBBBB..",
+        "...BB.BB..",
+        "...FF.FF.."
+      ]
+    ];
+
+    // 2. Bake pixel matrices into offscreen canvases (acts like a sprite sheet)
+    function createSpriteFrame(matrix, pixelSize) {
+      const offscreen = document.createElement("canvas");
+      offscreen.width = matrix[0].length * pixelSize;
+      offscreen.height = matrix.length * pixelSize;
+      const oCtx = offscreen.getContext("2d");
+
+      matrix.forEach((row, y) => {
+        [...row].forEach((cell, x) => {
+          if (PALETTE[cell]) {
+            oCtx.fillStyle = PALETTE[cell];
+            oCtx.fillRect(x * pixelSize, y * pixelSize, pixelSize, pixelSize);
+          }
+        });
+      });
+      return offscreen;
+    }
+
+    const PIXEL_SCALE = 5;
+    const spriteSheets = FRAMES.map(frame => createSpriteFrame(frame, PIXEL_SCALE));
+
+    // 3. Sprite state & input handling
+    const player = {
+      x: 215,
+      y: 150,
+      speed: 3,
+      facing: 1, // 1 = right, -1 = left
+      frameIndex: 0,
+      tick: 0
+    };
+
+    const keys = {};
+    window.addEventListener("keydown", e => (keys[e.key.toLowerCase()] = true));
+    window.addEventListener("keyup", e => (keys[e.key.toLowerCase()] = false));
+
+    // 4. Main animation loop
+    function update() {
+      let moving = false;
+
+      if (keys["arrowleft"] || keys["a"]) {
+        player.x -= player.speed;
+        player.facing = -1;
+        moving = true;
+      }
+      if (keys["arrowright"] || keys["d"]) {
+        player.x += player.speed;
+        player.facing = 1;
+        moving = true;
+      }
+
+      // Keep inside canvas bounds
+      const spriteW = spriteSheets[0].width;
+      player.x = Math.max(10, Math.min(canvas.width - spriteW - 10, player.x));
+
+      // Cycle animation frames faster while moving, slower while idle
+      player.tick++;
+      const animSpeed = moving ? 8 : 24;
+      if (player.tick >= animSpeed) {
+        player.tick = 0;
+        player.frameIndex = (player.frameIndex + 1) % spriteSheets.length;
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Draw ground line
+      ctx.fillStyle = "#2b3d66";
+      ctx.fillRect(0, 210, canvas.width, 70);
+
+      // Draw sprite with horizontal flip support
+      const currentSprite = spriteSheets[player.frameIndex];
+      ctx.save();
+      ctx.translate(player.x + currentSprite.width / 2, player.y);
+      ctx.scale(player.facing, 1);
+      ctx.drawImage(
+        currentSprite,
+        -currentSprite.width / 2,
+        0
+      );
+      ctx.restore();
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    loop();
+  </script>
+</body>
+</html>
